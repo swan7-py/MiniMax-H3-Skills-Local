@@ -30,7 +30,7 @@ compatibility: 纯文本产出、零 API 调用，可移植到任何能读取本
 
 Ref2VA 改写依次使用 `subject_definitions`、`summary`、`retention_analysis`、`detailed_description`、`overall_soundscape`、`non_diegetic_music`。参考标签在各段之间保持一致。
 
-**触发词（挂在任务 LoRA 上，2026-11-04 补）**：`motion_transfer_v1.0_ref2va` 要求**首行 `motion_transfer:`**；`ffp_v1.0_ref2va` 要求**首行 `vfx_edit:`**（写 `motion_transfer:` 完全不触发）。这类触发词是 LoRA 训练时的契约，**删掉等于没挂 LoRA**；触发词不计入六段、紧跟在正文第一行之前。
+**触发词（挂在任务 LoRA 上，2026-11-04 补）**：`motion_transfer_v1.0_ref2va` 要求**首行 `motion_transfer:`**；`ffp_v1.0_ref2va` 要求**首行 `vfx_edit:`**（写 `motion_transfer:` 完全不触发）。这类触发词是 LoRA 训练时的契约，**删掉等于没挂 LoRA**；触发词不计入六段、紧跟在正文第一行之前。 2026-12-28 补：`motion_transfer_v2.0_ref2va`（fro99 / 全量 r64）同样要求**首行 `motion_transfer:`**。
 
 **两段例外（MT / Guide Latents 路线，2026-11-04）**：`overall_soundscape` 与 `non_diegetic_music` **都写 `N/A`** —— 该路线的工作流**复制源片音轨、不生成对白与音乐**（官方原话 `Audio copies the source soundtrack; no dialogue/music is generated.`）。此时不要写环境声与配乐描述。
 
@@ -68,8 +68,11 @@ Ref2VA 改写依次使用 `subject_definitions`、`summary`、`retention_analysi
 
 - **路线 A｜原生 `ref_videos`**（不挂任务 LoRA / 挂 TARA）→ **零动作白描** + 运动几何七维归属 + `<Video N>` 定义升格 + 收口句
 - **路线 B｜MT LoRA + Guide Latents**（`motion_transfer_v1.0_ref2va` + `AddGuide`，`ref_videos` 断开）→ **首行 `motion_transfer:`** + 按「先/接着/然后/随后/最后」把动作写出来 + `<Video N>` 只标 `attribute_transfer` + 音效/配乐两段写 `N/A` + 源片外观件完全不提
+- **路线 C｜MT2.0 原生 `<Video 1>`**（`motion_transfer_v2.0_ref2va_fro99` + `ref_videos`，**TARA 可选、默认不挂**）→ **首行 `motion_transfer:`** + 每窗 1200–1400 字（硬上限 1600）按先后写动作链 + 音效/配乐 `N/A` + 想保留什么就给参考图；详见 `references/mt2-motion-transfer-long-video.md`
 
 判错方向的后果：在 B 里写零白描 = 丢掉官方要求的动作顺序；在 A 里写动作顺序 = 文字压过视频，模型照文字演。另有**续接（链式长视频）**与**链式验收三判据**。注意它与下一类的区别：成片出来后源视频的画面内容**不在**里面。
+
+**MT2.0 长视频（单视频上传 + 帧裁 + KJ 多条件合并，TARA 可选）另读 `references/mt2-motion-transfer-long-video.md`**——它是路线 B 动作链与长视频解窗的结合，接线与 v1.0 AddGuide 串链互斥；项目落地手册见 `MT2长视频工作流/agent.md`。
 
 **要动手搭 / 改 ComfyUI 工作流骨架时**（尤其是用户给的上传版多为 viggle 版、要换成或另给 MT addguide 版），另读 `references/long-video-workflow-build.md`——两版接线对照、AddGuide 串链法、`split_conds_to_windows` 开关定论、124 帧窗改造与帧数断言；该文件管**节点怎么接**，本文件管**文字怎么写**。
 
@@ -110,6 +113,7 @@ Ref2VA 改写依次使用 `subject_definitions`、`summary`、`retention_analysi
 | **`references/video-reference-modes.md`** | **挂 `<Video N>` 参考视频时**（editing / continuation / reference generation 三种） | **⭐ 三玩法判据与选型表**；**editing 保守定律**（保留限定到几何与运动 + 外观"重新绘制"）；**风格类改动必须挂关键帧参考否则失效**（纯文字无效，杠杆：关键帧 > 风格图内联 > 风格 LoRA）；**动作迁移 `attribute_transfer` 写法模板**（"运动与机位唯一来源" + 逐镜"逐帧沿用"）；**continuation 必挂末帧锚**（否则开头多约 1s 前置片段）＋机位重构无效；**换人两路线**（guide-latent v1.1 推荐 / 适配器 v1.5 需更强约束）＋**源片强特征回流**的四条写法；**`retention_analysis` 括号写法**（括号只属该段、`<Audio N>` 不带、只放「范围」不放「角色」、括号内禁全角冒号、A/B 四套须完全一致） |
 | [场景母图与跨镜连续性](references/scene-continuity.md) | 从母图派生俯视、立体剖视或室外图，拍室内外多镜进出，或**同一场景内硬切到反打特写** | 空间与比例、关键道具连续性、跨切动作承接、**硬切反打的机位侧与背景继承**、三份生图模板 |
 | **`references/cut-and-timing.md`** | **源片有硬切 / 叠化，要定镜数与切点时** | **逐帧 124 帧定五件事**（几镜 / 切点在第几帧 / **过渡方式** / 每镜机位 / **每镜景别写数字**）；**`At MM:SS.mmm` 必写且写真实值不补偿**（省掉 `At` 第二刀会整刀丢失）；**每个切点都要 cut on action**（紧贴 `At` 之后第一句，按源片实际状态写、不绑"第一帧"）；**转场语法**（硬切五种动词 / 叠化与划像需明说 / 闪光切等无语法位 / 只改距离优先用镜头运动）——**这部分与任务类型无关，任何 H3 提示词都适用**；**节拍稀疏优先**（多个 cut on action 时自然稠密）；失败模式速查 |
+| **`references/mt2-motion-transfer-long-video.md`** | **MT2.0 动作迁移长视频：分段提示词 + 单上传帧裁解窗 + TARA 可选** | **动作迁移专用控长**：每窗 1200–1400 字、硬上限 1600，固定段逐窗一致、只换本窗动作链；首行 `motion_transfer:` + 六段 + 声音两段 `N/A`；写明谁被取代、谁持物/松手/离画、源片外观件不提、想保留什么给参考图；**帧解窗**：`LoadVideo → GetVideoComponents → N×ImageFromBatch(k·D, L)`（不按秒裁）+ N 条 cond 经 KJ `ConditioningMultiCombine` 合并 + `split_conds_to_windows=true`；**TARA 默认不挂**（装了才加 `TARAH3TemporalAlignment`，须 bypass KJ Sage 补丁） |
 | **`references/long-video-windowing.md`** | **用 ContextWindows 跑超过 15s 的长视频、要把提示词拆成 N 段 conditioning 时** | **窗口数学**（合法帧数 `17n+5`；`T=N·L−(N−1)·O`；末窗拉回后异常重叠=`L−((T−L)%D)`；region 必为 0..N−1）；**接缝在重叠带内部、切点取重叠带中点**（不是 T/N 均分）；**L 与 T 绑定**（L=294/O=39 只能 12.25/22.875/33.5/44.125…）；条件用 `ConditioningMultiCombine`；**单条件+多窗必败**（A/B 实测帧181 四个孩子叠影；不是"15s 上限"）；一份统一提示词=每窗演全片；每段自含禁跨批引用；`[Shot N]` 是普通文本非特殊 token；`<d>` 外禁复述台词 / 同声 `(S1,S2)` / 方言实测不佳；先按 4.5 字/秒核算台词；**ref_audio 按窗切（LoadAudio + N×TrimAudioDuration，无自动扇出节点）**；仅 ref_audio 不够 → `SWAN_MiniMaxH3AudioDrive`（加锁后不写 `<d>` 也能对口型）；**一镜到底数字人实测** `sequential_steps=2` + `carry_frames=5`（配 lcm 6 步 sigmas + pika LoRA 1.0，T=736/L=294/O=73）；**参考视频续接**（`_window_payload` 只对 `latent_t==total_frames` 的参考按窗裁，否则每窗吃整段；N 段配 N 条与窗口对齐的切片）；I2VA 首帧拉回 / 风格漂移；一镜到底 O=5；"糊"先查提示词景别 |
 | `references/motion-transfer.md` | **要把参考视频的动作 / 机位 / 硬切迁到别的角色或场景上时** | **⭐ 先判通道再定写法（两条路线互斥）**：**A 原生 `ref_videos`** → 零动作白描（别把动作写成可表演的台词）＋运动几何七维逐镜归属＋`<Video N>` 定义升格＋收口句＋字数配额 2622→1701→1416 字（运动能量 0.73→1.52→1.65、r 0.14→0.44→0.50 单调，但砍场景外观会让赛博朋克退化成普通公园）；**B MT LoRA + Guide Latents** → 首行 `motion_transfer:`＋按先/接着/然后/随后/最后写动作链＋`<Video N>` 只标 `attribute_transfer`＋音效配乐 `N/A`＋源片外观件完全不提＋场景必须彻底重建（B1–B7）；**续接链式**（1 帧重叠、`<Picture 2>` 首帧锚、禁「承接上一段」、曝光漂移会饱和且不可用提亮锚帧去修）；验收＝光流四判据＋链式三判据（锚点 NCC≥0.9 / 占幅差≤2% / 大色块通道极差≤18）；「峰值帧错位≠动作错位」需抽帧复核 |
 | **`references/long-video-workflow-build.md`** | **要在 ComfyUI 里搭/改长视频动作迁移或替换的工作流骨架时**（用户给的上传版多为 viggle 版，需要 MT 版或两版都给） | **⭐ 两版互斥对照**：viggle 版（ref_videos + viggle LoRA@0.4 + N 份 cond + `split=true`）vs MT 版（AddGuide 串链 + MT LoRA@1.0 + 单 cond + **`split=false`** + 首行 `motion_transfer:`）；**MT 串链构造**（AddGuide 可串联累积 keyframes，positive 接上一段输出、latent 统一取单个 Ref2VA[1]、frame_idx 填**全片绝对帧起点**，链尾进 BasicGuider）；**split 定论**（`split` 只管文本 cond、按 `center_ratio` 位置等分；guide 对位靠 `frame_idx` + `_window_payload` 按绝对帧求交，与 split 无关 → 统一提示词时关 split、按分镜切 guide 段无收益）；**124 帧窗改造**（段长=context_length、步长=L−O、末段 frame_idx+guide_len≤总帧、guide clip 17k+5、reverse 给帧数要断言）；撤背景图做替换；工程坑（键名 `ref_images.ref_image_0`、另存新文件、清显存） |
